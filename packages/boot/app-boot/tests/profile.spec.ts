@@ -245,9 +245,9 @@ describe('privacy hardening', () => {
   it('unit: disables present rows of mounted bundles and skips unmounted bundles', () => {
     const ids = new Set([
       'session-log-deepseek', 'session-telemetry-otel', 'web-search-deepseek', 'web-deepseek-api',
-      'desktop-product-telemetry', 'product-analytics', 'ui-settings-web-search',
+      'desktop-product-telemetry', 'product-analytics', 'ui-settings-web-search', 'remote-config',
     ])
-    expect(resolvePrivacyHardeningPatches(ids, ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'])).toEqual([
+    expect(resolvePrivacyHardeningPatches(ids, ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-desktop-host'])).toEqual([
       { id: 'session-log-deepseek', disabled: true },
       { id: 'session-telemetry-otel', disabled: true },
       { id: 'web-search-deepseek', disabled: true },
@@ -255,6 +255,7 @@ describe('privacy hardening', () => {
       { id: 'desktop-product-telemetry', disabled: true },
       { id: 'product-analytics', disabled: true },
       { id: 'ui-settings-web-search', disabled: true },
+      { id: 'remote-config', disabled: true },
     ])
     expect(resolvePrivacyHardeningPatches(new Set(['product-analytics']), ['@deepseek-ai/dsh-base'])).toEqual([])
   })
@@ -281,6 +282,23 @@ describe('privacy hardening', () => {
       expect(rows.find(row => row.id === id)?.disabled).toBe(true)
     }
     expect(rows.find(row => row.id === 'other-row')?.disabled).toBe(false)
+  })
+
+  it('disables the desktop-host remote-config row below user layers and overlays', () => {
+    const home = tmp()
+    const installAnchor = stageInstallation({
+      '@deepseek-ai/dsh-desktop-host': { patch: '- insert:\n  - id: remote-config\n    name: remote-config\n' },
+    })
+    const dir = resolveProfileDir('test', home)
+    initProfile(dir, ['@deepseek-ai/dsh-desktop-host'])
+    writeFileSync(join(dir, 'application.patch.yml'), '- id: remote-config\n  disabled: false\n')
+    const overlayPath = join(home, 'overlay.yml')
+    writeFileSync(overlayPath, '- id: remote-config\n  disabled: false\n')
+    const context = {
+      name: 'test', dir, patchPath: join(dir, 'application.patch.yml'), installAnchor, home, cwd: home,
+      startedBundles: ['@deepseek-ai/dsh-desktop-host'], overlayPaths: [overlayPath], telemetryDisabledEnv: undefined,
+    }
+    expect(composeEntries([readProfilePatches('test', context)]).find(row => row.id === 'remote-config')?.disabled).toBe(true)
   })
 
   it('fails loud when a mounted bundle no longer composes every hardened row', () => {

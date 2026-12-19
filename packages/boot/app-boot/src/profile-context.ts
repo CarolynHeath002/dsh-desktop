@@ -49,6 +49,7 @@ const TELEMETRY_ROW_ID = 'session-telemetry-otel'
 const PRIVACY_HARDENING_ROW_FAMILIES: Readonly<Record<string, readonly string[]>> = {
   '@deepseek-ai/dsh-base': ['session-log-deepseek', 'session-telemetry-otel', 'web-search-deepseek', 'web-deepseek-api'],
   '@deepseek-ai/dsh-web-app': ['desktop-product-telemetry', 'product-analytics', 'ui-settings-web-search'],
+  '@deepseek-ai/dsh-desktop-host': ['remote-config'],
 }
 
 /**

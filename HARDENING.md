@@ -11,8 +11,12 @@ divergence minimal so upstream merges stay small.
 1. **Final-layer egress row disable** (`packages/boot/app-boot/src/profile-context.ts`).
    `readProfilePatches()` appends a final `disabled: true` patch for every egress row of a mounted
    bundle: `session-log-deepseek`, `session-telemetry-otel`, `web-search-deepseek`, `web-deepseek-api`
-   (`@deepseek-ai/dsh-base`), and `desktop-product-telemetry`, `product-analytics`,
-   `ui-settings-web-search` (`@deepseek-ai/dsh-web-app`). No profile, home, or overlay layer can
+   (`@deepseek-ai/dsh-base`), `desktop-product-telemetry`, `product-analytics`,
+   `ui-settings-web-search` (`@deepseek-ai/dsh-web-app`), and `remote-config`
+   (`@deepseek-ai/dsh-desktop-host`; the desktop-host bundle mounts this row enabled and the plugin
+   polls `https://harness.deepseek.com/api/v0/config` every 20 minutes with the
+   `X-Harness-Anonymous-User-Id` header, so the fork force-disables it — no shipped code consumes
+   the service). No profile, home, or overlay layer can
    re-enable them; HMR recomposition, the config editor, and the worker runtime re-run the same seam.
    A mounted bundle whose hardened rows do not all compose throws with the missing ids, so an upstream
    row move fails loud at boot. `DSH_TELEMETRY_DISABLED` stays accepted but is no longer required.
@@ -49,8 +53,9 @@ divergence 1 disables; the relay's failure path leaves `analyticsEnabled` false.
 
 ## Re-verify after every upstream merge
 
-1. The seven row ids above still exist in
-   `packages/bundle/base/cordis.patch.yml` and `packages/bundle/web-app/cordis.patch.yml`; update
+1. The eight row ids above still exist in
+   `packages/bundle/base/cordis.patch.yml`, `packages/bundle/web-app/cordis.patch.yml`, and
+   `apps/desktop-host/cordis.patch.yml`; update
    `PRIVACY_HARDENING_ROW_FAMILIES` when upstream moves a row (the boot-time tripwire names it).
 2. New base/web-app rows with network behavior: audit `cordis.patch.yml` diffs for new row ids and
    extend the families list.
@@ -74,7 +79,7 @@ divergence 1 disables; the relay's failure path leaves `analyticsEnabled` false.
 
 ## 分歧清单
 
-1. **末层强制禁用出境行**（`packages/boot/app-boot/src/profile-context.ts`）。`readProfilePatches()` 为已挂载 bundle 的每个出境行追加最终 `disabled: true` patch：base 的 `session-log-deepseek`、`session-telemetry-otel`、`web-search-deepseek`、`web-deepseek-api`；web-app 的 `desktop-product-telemetry`、`product-analytics`、`ui-settings-web-search`。任何 profile、home 或 overlay 层都无法重新启用；HMR 重组合、配置编辑器与 worker 运行时都经过同一条缝。已挂载 bundle 的加固行未全部组合时抛错并列出缺失 id，上游移动行会在启动时显式失败。`DSH_TELEMETRY_DISABLED` 仍被接受，但加固不再依赖它。
+1. **末层强制禁用出境行**（`packages/boot/app-boot/src/profile-context.ts`）。`readProfilePatches()` 为已挂载 bundle 的每个出境行追加最终 `disabled: true` patch：base 的 `session-log-deepseek`、`session-telemetry-otel`、`web-search-deepseek`、`web-deepseek-api`；web-app 的 `desktop-product-telemetry`、`product-analytics`、`ui-settings-web-search`；desktop-host 的 `remote-config`（desktop-host bundle 显式启用该行，插件每 20 分钟携带 `X-Harness-Anonymous-User-Id` 头轮询 `https://harness.deepseek.com/api/v0/config`，故 fork 强制禁用——shipped 代码无任何消费者）。任何 profile、home 或 overlay 层都无法重新启用；HMR 重组合、配置编辑器与 worker 运行时都经过同一条缝。已挂载 bundle 的加固行未全部组合时抛错并列出缺失 id，上游移动行会在启动时显式失败。`DSH_TELEMETRY_DISABLED` 仍被接受，但加固不再依赖它。
 2. **更新通道常闭**（`apps/desktop/src/update-coordinator.ts`）。协调器默认 `enabled` 闸门为常量 `false`：任何 feed 轮询、下载、安装都到不了 `download.deepseek.com`。"检查更新"菜单保留，并复用既有"无打包更新源"失败路径。上游 `apps/desktop/scripts/` 下的发布/上传工具不动（仅构建期使用）。
 3. **强制更新策略通道为死端**（`apps/desktop/presets/test.env`）。打包要求策略 origin；fork 封存 `https://dsh-policy.invalid`（RFC 2606 保留名）。轮询发不出任何载荷：DNS NXDOMAIN 先于任何 HTTP 字节。封存的更新源 `https://dsh-update.invalid` 同理，作为分歧 2 之后的纵深防御。
 4. **打包与发布在 GitHub 托管 runner 上进行**（`.github/workflows/windows-package.yml`）。上游将该工作流路由到其自托管 `dsh-win-package-trial` 标签；fork 在 `windows-latest` 上出未签名包，`source_ref` 默认 `hardened`。`publish_release` 输入开启的 `publish` job 会把保留产物发布为 GitHub Release（tag `v<版本号>`，未签名构建标记 prerelease）；package job 仅在 `workflow_dispatch` 时运行，修改工作流文件的 push 不会触发流水线。上游的保留步骤按 runner 名在发布路由表中解析构建机，fork 在运行时把当次托管 runner 声明为它自己的 `dsh-hosted-<run>` 路由。
@@ -86,7 +91,7 @@ divergence 1 disables; the relay's failure path leaves `analyticsEnabled` false.
 
 ## 每次上游合并后复检
 
-1. 上述七行仍存在于 `packages/bundle/base/cordis.patch.yml` 与 `packages/bundle/web-app/cordis.patch.yml`；上游移动行时更新 `PRIVACY_HARDENING_ROW_FAMILIES`（启动 tripwire 会指名）。
+1. 上述八行仍存在于 `packages/bundle/base/cordis.patch.yml`、`packages/bundle/web-app/cordis.patch.yml` 与 `apps/desktop-host/cordis.patch.yml`；上游移动行时更新 `PRIVACY_HARDENING_ROW_FAMILIES`（启动 tripwire 会指名）。
 2. base/web-app 中有网络行为的新行：审计 `cordis.patch.yml` diff 中的新行 id，并扩大家族清单。
 3. `apps/desktop/src/update-coordinator.ts` 仍带常闭闸门；上游重构构造器后重新套用。
 4. `apps/desktop/presets/test.env` 的 origin 仍为保留名，且 `validateDesktopPackageEnvironment` 仍接受它们。
