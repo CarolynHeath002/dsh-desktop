@@ -48,6 +48,11 @@ function buildWindows() {
   const output = resolve(bin, 'dsh-app-cast-helper.exe')
   run('cl', [
     '/nologo', '/std:c++17', '/EHsc', '/MD', '/O2', '/utf-8', '/D_WIN32_WINNT=0x0A00',
+    // C++/WinRT's base.h includes <experimental/coroutine> when __cpp_lib_coroutine is
+    // undefined (C++17); MSVC 14.52's STL rejects that include with STL1011 unless this
+    // documented escape hatch is defined. Upstream builds with an older STL where the
+    // same include only warns, so this flag keeps the C++17 build working there and here.
+    '/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS',
     '/I' + dirname(resolve(sdkRoot, sdk.header)), resolve(root, 'windows/Main.cpp'),
     '/Fo' + resolve(scratch, 'Main.obj'), '/Fe' + output, library,
     '/link', 'windowsapp.lib', 'd3d11.lib', 'd3dcompiler.lib', 'dxgi.lib', 'user32.lib', 'advapi32.lib', 'bcrypt.lib',

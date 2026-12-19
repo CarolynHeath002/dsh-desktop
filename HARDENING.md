@@ -33,6 +33,12 @@ divergence minimal so upstream merges stay small.
    `workflow_dispatch` so modified-workflow pushes cannot trigger the pipeline. Because upstream
    retention resolves the building machine in a publish route table keyed by runner name, the fork
    declares the ephemeral hosted runner as its own `dsh-hosted-<run>` route at runtime.
+5. **MSVC 14.52 coroutine escape hatch** (`packages/computer-use/app-cast/native/build.mjs`).
+   C++/WinRT's `winrt/base.h` includes `<experimental/coroutine>` whenever `__cpp_lib_coroutine` is
+   undefined, i.e. in the helper's `/std:c++17` build. MSVC 14.52 (the current `windows-latest`
+   image) makes that include a hard STL1011 error where older STLs only warned. The fork adds
+   `/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS` (Microsoft's documented escape hatch)
+   to the `cl` flags so the same C++17 build keeps working on both toolchains.
 
 ## Kept as upstream
 
@@ -56,6 +62,9 @@ divergence 1 disables; the relay's failure path leaves `analyticsEnabled` false.
    `download.deepseek.com`, or `api.deepseek.com/v1/tools/*`.
 6. The packaging workflow keeps the `workflow_dispatch` guard, the `publish` job stays scoped to
    `contents: write` + `actions: read`, and unsigned releases stay prerelease-marked.
+7. `packages/computer-use/app-cast/native/build.mjs` keeps the coroutine escape-hatch define while
+   the helper builds with `/std:c++17` on MSVC 14.52; drop it if upstream moves the helper to C++20
+   or fixes the Windows SDK include.
 
 ---
 
@@ -69,6 +78,7 @@ divergence 1 disables; the relay's failure path leaves `analyticsEnabled` false.
 2. **更新通道常闭**（`apps/desktop/src/update-coordinator.ts`）。协调器默认 `enabled` 闸门为常量 `false`：任何 feed 轮询、下载、安装都到不了 `download.deepseek.com`。"检查更新"菜单保留，并复用既有"无打包更新源"失败路径。上游 `apps/desktop/scripts/` 下的发布/上传工具不动（仅构建期使用）。
 3. **强制更新策略通道为死端**（`apps/desktop/presets/test.env`）。打包要求策略 origin；fork 封存 `https://dsh-policy.invalid`（RFC 2606 保留名）。轮询发不出任何载荷：DNS NXDOMAIN 先于任何 HTTP 字节。封存的更新源 `https://dsh-update.invalid` 同理，作为分歧 2 之后的纵深防御。
 4. **打包与发布在 GitHub 托管 runner 上进行**（`.github/workflows/windows-package.yml`）。上游将该工作流路由到其自托管 `dsh-win-package-trial` 标签；fork 在 `windows-latest` 上出未签名包，`source_ref` 默认 `hardened`。`publish_release` 输入开启的 `publish` job 会把保留产物发布为 GitHub Release（tag `v<版本号>`，未签名构建标记 prerelease）；package job 仅在 `workflow_dispatch` 时运行，修改工作流文件的 push 不会触发流水线。上游的保留步骤按 runner 名在发布路由表中解析构建机，fork 在运行时把当次托管 runner 声明为它自己的 `dsh-hosted-<run>` 路由。
+5. **MSVC 14.52 协程逃生口**（`packages/computer-use/app-cast/native/build.mjs`）。C++/WinRT 的 `winrt/base.h` 在 `__cpp_lib_coroutine` 未定义（即该辅助程序的 `/std:c++17` 构建）时 include `<experimental/coroutine>`；MSVC 14.52（当前 `windows-latest` 镜像）把该 include 变成硬错误 STL1011，旧 STL 只是警告。fork 在 `cl` 参数加上 `/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS`（微软文档给出的逃生口），使同一 C++17 构建在两种工具链上都可用。
 
 ## 保持上游原样
 
@@ -82,3 +92,4 @@ divergence 1 disables; the relay's failure path leaves `analyticsEnabled` false.
 4. `apps/desktop/presets/test.env` 的 origin 仍为保留名，且 `validateDesktopPackageEnvironment` 仍接受它们。
 5. 对打包产物做出境检查：不出现对 `dsh-otel-collector.deepseeksvc.com`、`download.deepseek.com`、`api.deepseek.com/v1/tools/*` 的连接。
 6. 打包工作流保留 `workflow_dispatch` 守卫；`publish` job 权限仍限于 `contents: write` + `actions: read`；未签名 Release 保持 prerelease 标记。
+7. `packages/computer-use/app-cast/native/build.mjs` 在辅助程序仍以 `/std:c++17` 于 MSVC 14.52 上构建时保留协程逃生口定义；若上游把该辅助程序迁到 C++20 或修复了 Windows SDK include，则移除该定义。
